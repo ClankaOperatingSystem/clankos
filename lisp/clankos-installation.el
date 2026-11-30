@@ -367,19 +367,28 @@ repository's URL."
     source))
 
 (defun clankos-installation-image (root image)
-  "Set ROOT's runtime IMAGE without installing or changing Git's index."
+  "Set ROOT's runtime IMAGE without installing or changing Git's index.
+A local configured node beneath ROOT that names an image of its own
+takes IMAGE too; a node that names none takes the root's."
   (unless (string-match-p "\\`[A-Za-z0-9./_-]+:v[0-9]+\\.[0-9]+\\.[0-9]+\\'" image)
     (error "Image needs a fixed release tag: %s" image))
-  (clankos-installation-plan root)
-  (let* ((file (clankos-installation--config root))
-         (text (clankos-installation--read file))
-         (line (concat "image: " image))
-         (new (if (string-match "^image:.*$" text)
-                  (replace-match line t t text)
-                (concat text (unless (string-suffix-p "\n" text) "\n") line "\n"))))
-    (pos-node-read-config new)
-    (unless (equal text new) (clankos-installation--write file new))
-    (clankos-installation-method-zero root)))
+  (let ((line (concat "image: " image))
+        edits)
+    (seq-doseq (node (alist-get 'nodes (clankos-installation-plan root)))
+      (when (equal (alist-get 'status node) "configured")
+        (let* ((file (expand-file-name (alist-get 'config node) root))
+               (text (clankos-installation--read file))
+               (new (cond ((string-match "^image:.*$" text)
+                           (replace-match line t t text))
+                          ((equal (alist-get 'path node) ".")
+                           (concat text (unless (string-suffix-p "\n" text) "\n")
+                                   line "\n"))
+                          (t text))))
+          (pos-node-read-config new)
+          (unless (equal text new) (push (cons file new) edits)))))
+    (pcase-dolist (`(,file . ,new) edits)
+      (clankos-installation--write file new)))
+  (clankos-installation-method-zero root))
 
 (defun clankos-installation-edit-batch ()
   "Edit configuration and saved intent without installing skills."

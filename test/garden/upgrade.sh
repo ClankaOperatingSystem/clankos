@@ -25,7 +25,7 @@ cd garden && git init -q -b master
 printf 'pos: 2\nprojects: projects/\nimage: ghcr.io/clankaoperatingsystem/clankos:v0.0.1\nchildren:\n  - path: child\n    remote: %s\n  - path: local\n' "$work/child" > .clanka/config.yml
 git clone -q "$work/child" child
 mkdir -p local/.clanka
-printf 'pos: 2\nprojects: projects/\n' > local/.clanka/config.yml
+printf 'pos: 2\nprojects: projects/\nimage: ghcr.io/clankaoperatingsystem/clankos:v0.0.1\n' > local/.clanka/config.yml
 "$bin/responsibility-tree" --no-clone >/dev/null 2>&1
 commit=$(docker run --rm "$CLANKOS_IMAGE" cat /usr/local/share/clankos/source/commit)
 printf 'methodologies:\n  - source: https://example.test/hello.git\n    ref: v1\n    skills: [hello-greet]\n' >> local/.clanka/config.yml
@@ -56,6 +56,8 @@ upgrade=$work/upgrade/scripts/upgrade
 check 'upgrade succeeds' test $? -eq 0
 [ ! -s ../err ] || cat ../err
 check 'root image records the selected release' grep -qx 'image: ghcr.io/clankaoperatingsystem/clankos:v0.0.5' .clanka/config.yml
+check 'local node that names an image takes the selected release' grep -qx 'image: ghcr.io/clankaoperatingsystem/clankos:v0.0.5' local/.clanka/config.yml
+check 'mounted repository image is unchanged' sh -c '! grep -q "^image:" child/.clanka/config.yml'
 check 'root skills record the image commit' grep -q "$commit" skills-lock.json
 check 'upgrade declares method zero at the image commit' \
     grep -A1 '^  - source: https://github.com/ClankaOperatingSystem/clankos.git$' .clanka/config.yml \
