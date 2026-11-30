@@ -119,6 +119,28 @@ project with no configuration of its own is no node."
     (clankos-installation-test--write root '((".pos/config.yaml" . "projects: projects/\n")))
     (should-error (clankos-installation-plan (expand-file-name "home" root)))))
 
+;;;; The image
+
+(ert-deftest clankos-installation/the-image-is-set-in-each-local-node-that-names-one ()
+  "A local node that names an image takes the new one; one that names none
+gains none, and a mounted repository is not touched."
+  (clankos-installation-test-with-garden
+      '((".pos/config.yaml"
+         . "projects: projects/\nimage: ghcr.io/x/clankos:v0.0.1\nchildren:\n  - path: home\n  - path: shared\n    remote: git@example.org:shared.git\n")
+        ("home/.pos/config.yaml" . "projects: projects/\nimage: ghcr.io/x/clankos:v0.0.1\n")
+        ("projects/roof/.pos/config.yaml" . "projects: projects/\n")
+        ("shared/.git" . "gitdir: elsewhere\n")
+        ("shared/.pos/config.yaml" . "projects: projects/\nimage: ghcr.io/x/clankos:v0.0.1\n"))
+    (clankos-installation-image root "ghcr.io/x/clankos:v0.0.2")
+    (cl-flet ((image (path)
+                (let ((text (clankos-installation--read
+                             (expand-file-name (concat path "/.pos/config.yaml") root))))
+                  (and (string-match "^image: \\(.*\\)$" text) (match-string 1 text)))))
+      (should (equal "ghcr.io/x/clankos:v0.0.2" (image ".")))
+      (should (equal "ghcr.io/x/clankos:v0.0.2" (image "home")))
+      (should-not (image "projects/roof"))
+      (should (equal "ghcr.io/x/clankos:v0.0.1" (image "shared"))))))
+
 ;;;; Method zero
 
 (ert-deftest clankos-installation/method-zero-declares-the-defaults-at-the-image-s-commit ()
