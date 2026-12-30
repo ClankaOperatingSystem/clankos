@@ -98,11 +98,15 @@ RUN cd /usr/local/share/clankos \
 CMD ["emacs", "--version"]
 
 # Both images of a release must identify the same source and apply protocol.
+# The digest of the skills image published with this one, which
+# bin/clankos-pair reads; empty in a build that is not published.
+ARG CLANKOS_SKILLS_DIGEST
 ARG CLANKOS_RELEASE=dev
 ARG CLANKOS_COMMIT
 LABEL org.clankos.role=runtime \
       org.clankos.release=$CLANKOS_RELEASE \
       org.opencontainers.image.revision=$CLANKOS_COMMIT \
-      org.clankos.apply=apply-v1
+      org.clankos.apply=apply-v1 \
+      org.clankos.skills=$CLANKOS_SKILLS_DIGEST
 RUN printf '%s' "$CLANKOS_COMMIT" | grep -Eq '^[0-9a-f]{40}$' \
     && printf '%s\n' "$CLANKOS_RELEASE" > /usr/local/share/clankos-release

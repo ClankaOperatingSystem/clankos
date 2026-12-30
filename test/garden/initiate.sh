@@ -125,6 +125,7 @@ check 'child archive exclusions are maintained' git check-ignore -q child/.pos/a
 cd ..
 mkdir bad && cd bad && git init -q
 check 'floating release is refused before writes' status 2 "$bootstrap" --image latest
+check 'a digest that is not one is refused' status 2 "$bootstrap" --image v0.0.5@sha256:short
 check 'refused release writes nothing' test ! -e .clanka
 check 'mismatched image roles refuse bootstrap' status 1 env CLANKOS_SKILLS_IMAGE="$CLANKOS_IMAGE" "$bootstrap" --image v0.0.5
 check 'pair refusal writes no configuration' test ! -e .clanka

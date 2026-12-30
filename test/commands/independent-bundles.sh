@@ -84,11 +84,13 @@ rm "$work/target garden/.pos/config.yaml"
 mkdir -p "$work/target garden/nested"
 git -C "$work/target garden/nested" init -q
 cd "$work/target garden/nested" || exit 1
-check 'nested Git repository stops image inheritance' test "$("$bundle" --show | tail -1)" = 'image ghcr.io/clankaoperatingsystem/clankos:latest'
+check 'nested Git repository stops image inheritance' status 2 "$bundle" --show
 cd "$work/target garden" || exit 1
 git -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty -qm 'Start fixture'
 git worktree add -qb linked "$work/linked garden"
 cd "$work/linked garden" || exit 1
+# The worktree has no configuration, which was never committed.
+export CLANKOS_IMAGE=example/clankos:linked
 "$bundle" pos-lint > "$work/out" 2> "$work/err"
 check 'linked worktree gets bounded metadata mounts' python3 - "$DOCKER_ARGS" "$work/target garden/.git" "$work/linked garden" <<'CHECK'
 import pathlib, sys

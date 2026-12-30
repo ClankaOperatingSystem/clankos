@@ -80,7 +80,10 @@ with socket.socket(socket.AF_UNIX) as agent:
     agent.bind('agent.sock')
 SOCKET
 cd "$work/clone" || exit 1
-CLANKOS_IMAGE=example/clankos:root CLANKOS_SKILLS_IMAGE= GH_TOKEN=fixture-token SSH_AUTH_SOCK="$work/agent.sock" "$bundle" clankos-run install > "$work/out" 2> "$work/err"
+export CLANKOS_IMAGE=example/clankos:root CLANKOS_SKILLS_IMAGE= GH_TOKEN=fixture-token SSH_AUTH_SOCK="$work/agent.sock"
+"$bundle" install > "$work/out" 2> "$work/err"
+check 'no container receives credentials that were not asked for' sh -c '! grep -qE "GH_TOKEN|SSH_AUTH_SOCK" "$DOCKER_LOG"/[0-9]*'
+"$bundle" clankos-run --github-token --ssh-agent install > "$work/out" 2> "$work/err"
 check 'nested dispatcher completes installer orchestration' test $? -eq 0
 check 'only Node receives installer credentials' python3 - "$DOCKER_LOG" <<'CHECK'
 import pathlib, sys
@@ -93,4 +96,7 @@ assert b'GH_TOKEN' in calls[1]
 assert b'SSH_AUTH_SOCK=/tmp/ssh-agent.sock' in calls[1]
 assert b'example/clankos-skills:root' in calls[1]
 CHECK
+# The fake docker gives no digest for the label that would record one.
+check 'install refuses a digest that records no skills image' \
+    status 1 env CLANKOS_IMAGE="example/clankos:root@sha256:$(printf 'a%.0s' {1..64})" "$bundle" install
 [ "$failures" -eq 0 ]

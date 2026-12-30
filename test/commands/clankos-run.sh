@@ -5,22 +5,17 @@
 set -uo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/../lib/check.sh"
 
-# shows WORKSPACE IMAGE: whether --show, run here, prints those two.
-shows() {
-    [ "$("$bin/clankos-run" --show)" = "workspace $1
-image $2" ]
-}
-latest=ghcr.io/clankaoperatingsystem/clankos:latest
 unset CLANKOS_IMAGE CLANKOS_WORKSPACE
 
 # _test/ is inside this repository, so a directory with nothing in it
 # takes the repository for its workspace.
-check "failing a configuration, the nearest .git is the workspace" shows "$repo" "$latest"
+check "failing a configuration, the nearest .git is the workspace" \
+    env CLANKOS_IMAGE=other:1 sh -c "[ \"\$('$bin/clankos-run' --show | head -n 1)\" = 'workspace $repo' ]"
 
 mkdir -p one/sub/.clanka two four five
 git -C one init -q .
-check "a repository is the workspace" sh -c "cd one && [ \"\$('$bin/clankos-run' --show | head -n 1)\" = 'workspace $work/one' ]"
-check "and is from a configured directory of it" sh -c "cd one/sub && [ \"\$('$bin/clankos-run' --show | head -n 1)\" = 'workspace $work/one' ]"
+check "a repository is the workspace" env CLANKOS_IMAGE=other:1 sh -c "cd one && [ \"\$('$bin/clankos-run' --show | head -n 1)\" = 'workspace $work/one' ]"
+check "and is from a configured directory of it" env CLANKOS_IMAGE=other:1 sh -c "cd one/sub && [ \"\$('$bin/clankos-run' --show | head -n 1)\" = 'workspace $work/one' ]"
 
 for file in .clanka/config.yaml .clanka/config.yml .pos/config.yaml .pos/config.yml; do
     rm -rf two/.clanka two/.pos
@@ -34,8 +29,9 @@ check "CLANKOS_IMAGE is used before the pin" \
 
 mkdir four/.clanka
 printf 'pos: 2\nprojects: projects/\n' > four/.clanka/config.yaml
-check "a configuration with no pin runs latest" \
-    sh -c "cd four && [ \"\$('$bin/clankos-run' --show | tail -n 1)\" = 'image $latest' ]"
+check "a configuration that names no image is refused" sh -c "cd four && '$bin/clankos-run' --show >/dev/null 2>&1; [ \$? -eq 2 ]"
+check "and says how to name one" \
+    sh -c "cd four && '$bin/clankos-run' --show 2>&1 | grep -q 'image: .*CLANKOS_IMAGE'"
 
 mkdir five/.clanka five/.pos
 printf 'pos: 2\n' > five/.clanka/config.yaml
@@ -43,7 +39,7 @@ printf 'pos: 2\n' > five/.pos/config.yaml
 check "two configurations are refused" sh -c "cd five && '$bin/clankos-run' --show >/dev/null 2>&1; [ \$? -eq 2 ]"
 
 check "CLANKOS_WORKSPACE names the workspace" \
-    sh -c "cd one/sub && [ \"\$(CLANKOS_WORKSPACE='$work/one' '$bin/clankos-run' --show | head -n 1)\" = 'workspace $work/one' ]"
+    env CLANKOS_IMAGE=other:1 sh -c "cd one/sub && [ \"\$(CLANKOS_WORKSPACE='$work/one' '$bin/clankos-run' --show | head -n 1)\" = 'workspace $work/one' ]"
 check "--show takes no command" status 2 "$bin/clankos-run" --show archive-integrity
 
 # A responsibility that is a directory of a repository is run with the
@@ -73,7 +69,7 @@ check "a directory that names no image takes its container's" \
     sh -c "cd nested/plain/deep && [ \"\$('$bin/clankos-run' --show | tail -n 1)\" = 'image example.org/clankos:parent' ]"
 check "a directory that names one keeps it" \
     sh -c "cd nested/child && [ \"\$('$bin/clankos-run' --show | tail -n 1)\" = 'image example.org/clankos:child' ]"
-check "a mounted repository that names none runs latest" \
-    sh -c "cd nested/mounted && [ \"\$('$bin/clankos-run' --show | tail -n 1)\" = 'image $latest' ]"
+check "a mounted repository that names none is refused" \
+    sh -c "cd nested/mounted && '$bin/clankos-run' --show >/dev/null 2>&1; [ \$? -eq 2 ]"
 
 [ "$failures" -eq 0 ]

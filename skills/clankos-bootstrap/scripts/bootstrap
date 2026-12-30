@@ -2,7 +2,7 @@
 set -euo pipefail
 usage() {
     cat <<'HELP'
-Usage: initiate --image vX.Y.Z [--ask] [--archive committed|uncommitted|remote]
+Usage: initiate --image vX.Y.Z[@sha256:HEX] [--ask] [--archive committed|uncommitted|remote]
                 [--keeper URL] [--no-tree] [--project]
        initiate --help
 
@@ -25,9 +25,9 @@ args=("$@")
 while [ $# -gt 0 ]; do
     case $1 in
         --image)
-            [ $# -ge 2 ] && [[ $2 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { usage >&2; exit 2; }
+            [ $# -ge 2 ] && [[ $2 =~ ^v[0-9]+\.[0-9]+\.[0-9]+(@sha256:[0-9a-f]{64})?$ ]] || { usage >&2; exit 2; }
             target=ghcr.io/clankaoperatingsystem/clankos:$2
-            export CLANKOS_TARGET_RELEASE=$2
+            export CLANKOS_TARGET_RELEASE=${2%%@*}
             export CLANKOS_IMAGE=${CLANKOS_IMAGE:-ghcr.io/clankaoperatingsystem/clankos:$2}
             shift 2 ;;
         *) shift ;;

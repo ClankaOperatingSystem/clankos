@@ -3,7 +3,8 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: clankos-run [--host-network] COMMAND [ARG ...]
+Usage: clankos-run [--host-network] [--github-token] [--ssh-agent]
+                   COMMAND [ARG ...]
        clankos-run --show
        clankos-run --check-pair
        clankos-run --help
@@ -38,9 +39,9 @@ that today is the same day inside as outside; failing both it is UTC.
 The image is the one CLANKOS_IMAGE names; failing that, the one a
 configuration pins, on its line "image: NAME" in .clanka/config.yaml,
 or config.yml, or the same in .clankos or .pos: the nearest that has the line,
-from the working directory up to the workspace. Failing that, it is
-ghcr.io/clankaoperatingsystem/clankos:latest, which bin/install.sh
-installs.
+from the working directory up to the workspace. Where none is named,
+nothing is run. NAME may end in a digest, as NAME:vX.Y.Z@sha256:HEX,
+and then no other image is run, whatever the tag comes to name.
 
 --host-network gives the containers the host's network, which signing
 in needs. --show prints the workspace and the image and runs nothing.
@@ -50,9 +51,12 @@ in needs. --show prints the workspace and the image and runs nothing.
 directory to the sources its configuration declares: "clankos-run help
 install" says how. It runs a second image, clankos-skills, named as
 the ClankOS image is with -skills after its name, or as
-CLANKOS_SKILLS_IMAGE names it. That container alone is given the
-host's SSH agent, SSH_AUTH_SOCK, when it is set, and GH_TOKEN, or
-failing that the token "gh auth token" prints.
+CLANKOS_SKILLS_IMAGE names it. Where the ClankOS image is named with a
+digest, the skills image is the one whose digest it records. The
+skills container is given no credentials unless they are asked for, and
+the ClankOS container never is. --github-token gives it GH_TOKEN, or
+failing that the token "gh auth token" prints. --ssh-agent gives it the
+host's SSH agent, SSH_AUTH_SOCK. A private source needs one of them.
 
 "clankos-run methodology add|remove|adopt ..." changes the sources the
 configuration of the node in the working directory declares, and then
@@ -68,11 +72,20 @@ HELP
 resources=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 [ "${1:-}" != clankos-run ] || shift
 network=()
+give_token=
+give_agent=
 show=
 pair=
+while :; do
+    case "${1:-}" in
+        --host-network) network=(--network host); shift ;;
+        --github-token) give_token=1; shift ;;
+        --ssh-agent) give_agent=1; shift ;;
+        *) break ;;
+    esac
+done
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
-    --host-network) network=(--network host); shift ;;
     --show) show=1; shift ;;
     --check-pair) pair=1; shift ;;
 esac
@@ -159,7 +172,10 @@ while :; do
     [ "$dir" != "$workspace" ] && [ "$dir" != / ] || break
     dir=$(dirname -- "$dir")
 done
-image=${image:-ghcr.io/clankaoperatingsystem/clankos:latest}
+[ -n "$image" ] || {
+    echo "clankos-run: no image is named: put a line \"image: ghcr.io/clankaoperatingsystem/clankos:vX.Y.Z\" in .clanka/config.yml, or set CLANKOS_IMAGE" >&2
+    exit 2
+}
 
 if [ -n "$show" ]; then
     echo "workspace $workspace"
@@ -173,8 +189,8 @@ command -v docker >/dev/null || {
 }
 
 # Check installation images before mounting or changing the repository.
+. "$resources/clankos-pair"
 if [ -n "$pair" ] || [ "${1:-}" = apply-v1 ] || [ "${1:-}" = initiate ]; then
-    . "$resources/clankos-pair"
     check_pair || exit 1
     [ -z "$pair" ] || exit 0
 fi

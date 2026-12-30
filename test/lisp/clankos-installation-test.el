@@ -121,6 +121,20 @@ project with no configuration of its own is no node."
 
 ;;;; The image
 
+(ert-deftest clankos-installation/the-image-is-a-release-and-may-have-a-digest ()
+  "An image is set with the digest it is given, and a tag that is no
+release, or a digest that is not one, is refused."
+  (clankos-installation-test-with-garden
+      '((".pos/config.yaml" . "projects: projects/\nimage: ghcr.io/x/clankos:v0.0.1\n"))
+    (let ((pinned (concat "ghcr.io/x/clankos:v0.0.2@sha256:" (make-string 64 ?a))))
+      (clankos-installation-image root pinned)
+      (should (string-match-p (concat "^image: " (regexp-quote pinned) "$")
+                              (with-temp-buffer
+                                (insert-file-contents (expand-file-name ".pos/config.yaml" root))
+                                (buffer-string))))
+      (should-error (clankos-installation-image root "ghcr.io/x/clankos:latest"))
+      (should-error (clankos-installation-image root "ghcr.io/x/clankos:v0.0.2@sha256:short")))))
+
 (ert-deftest clankos-installation/the-image-is-set-in-each-local-node-that-names-one ()
   "A local node that names an image takes the new one; one that names none
 gains none, and a mounted repository is not touched."

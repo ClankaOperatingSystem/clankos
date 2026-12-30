@@ -3,7 +3,8 @@ name: clankos-upgrade
 description: Select a fixed ClankOS release and apply its skills within one repository. Use to upgrade a garden or a mounted repository in its own working copy.
 ---
 
-Run `scripts/upgrade --image vX.Y.Z` by its path from the repository to
+Run `scripts/upgrade --image vX.Y.Z`, or `vX.Y.Z@sha256:HEX` where the
+garden pins the digest of its image, by its path from the repository to
 upgrade. Select a published fixed release. The script checks the runtime
 and skills image pair, records the target in the root configuration, moves
 method zero's declared ref to the target's commit, then runs apply-v1. A

@@ -1,28 +1,51 @@
 #!/usr/bin/env bash
-# Sourced by clankos-run before bootstrap or apply.
+# Sourced by clankos-run: find the skills image, and check the pair
+# before bootstrap or apply.
+
+# pulled IMAGE: have IMAGE here, pulling it if it is not.
+pulled() {
+    docker image inspect "$1" >/dev/null 2>&1 || docker pull "$1" >&2 || {
+        echo "clankos: image unavailable: $1; retry when both release images are available" >&2
+        return 1
+    }
+}
+
+# name_skills: set skills_image to the skills image that goes with image:
+# the one CLANKOS_SKILLS_IMAGE names, or the one of the same tag. Where
+# image has a digest, a tag could since have moved, so it is the one
+# whose digest the image records in its label.
+name_skills() {
+    local named=${image%%@*} digest
+    skills_image=${CLANKOS_SKILLS_IMAGE:-}
+    [ -z "$skills_image" ] || return 0
+    case ${named##*/} in
+        *:*) skills_image=${named%:*}-skills:${named##*:} ;;
+        *) skills_image=$named-skills ;;
+    esac
+    [ "$named" != "$image" ] || return 0
+    pulled "$image" || return 1
+    digest=$(docker image inspect --format '{{index .Config.Labels "org.clankos.skills"}}' "$image") || return 1
+    if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        echo "clankos: $image records no digest of its skills image; select a later release, or name one in CLANKOS_SKILLS_IMAGE" >&2
+        return 1
+    fi
+    skills_image=$skills_image@$digest
+}
+
 check_pair() {
-    local named runtime installer release commit protocol
-    case ${image##*/} in
+    local named=${image%%@*} skills runtime installer release commit protocol
+    case ${named##*/} in
         *:latest|*[!a-zA-Z0-9._:@-]*)
             echo "clankos: select a fixed release image" >&2; return 1 ;;
         *:*) ;;
         *) echo "clankos: select a fixed release image" >&2; return 1 ;;
     esac
-    named=${image%%@*}
-    case ${named##*/} in
-        *:*) skills_image=${named%:*}-skills:${named##*:} ;;
-        *) skills_image=$named-skills ;;
-    esac
-    skills_image=${CLANKOS_SKILLS_IMAGE:-$skills_image}
+    name_skills || return 1
+    skills=${skills_image%%@*}
     local format='{{index .Config.Labels "org.clankos.release"}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.clankos.apply"}}'
     local name
     for name in "$image" "$skills_image"; do
-        if ! docker image inspect "$name" >/dev/null 2>&1; then
-            docker pull "$name" >&2 || {
-                echo "clankos: image unavailable: $name; retry when both release images are available" >&2
-                return 1
-            }
-        fi
+        pulled "$name" || return 1
     done
     if [ "$(docker image inspect --format '{{index .Config.Labels "org.clankos.role"}}' "$image")" != runtime ] ||
        [ "$(docker image inspect --format '{{index .Config.Labels "org.clankos.role"}}' "$skills_image")" != skills ]; then
@@ -40,8 +63,8 @@ check_pair() {
         echo "clankos: select a fixed release; development images require CLANKOS_IMAGE" >&2
         return 1
     fi
-    if [ "$release" != dev ] && { [ "$image" != "${image%:*}:$release" ] ||
-        [ "$skills_image" != "${skills_image%:*}:$release" ] ||
+    if [ "$release" != dev ] && { [ "$named" != "${named%:*}:$release" ] ||
+        [ "$skills" != "${skills%:*}:$release" ] ||
         [ "${CLANKOS_TARGET_RELEASE:-$release}" != "$release" ]; }; then
         echo "clankos: image tag differs from its release metadata; select $release and retry" >&2
         return 1

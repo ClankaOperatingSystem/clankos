@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Upgrade one repository; keep its index and history unchanged.
 set -euo pipefail
-if [ $# -ne 2 ] || [ "$1" != --image ] || [[ ! $2 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo 'Usage: upgrade --image vX.Y.Z' >&2
+if [ $# -ne 2 ] || [ "$1" != --image ] || [[ ! $2 =~ ^v[0-9]+\.[0-9]+\.[0-9]+(@sha256:[0-9a-f]{64})?$ ]]; then
+    echo 'Usage: upgrade --image vX.Y.Z[@sha256:HEX]' >&2
     exit 2
 fi
-export CLANKOS_TARGET_RELEASE=$2
+export CLANKOS_TARGET_RELEASE=${2%%@*}
 target=ghcr.io/clankaoperatingsystem/clankos:$2
 clankos=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/clankos
 top=$(git rev-parse --show-toplevel) || exit 2

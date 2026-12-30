@@ -8,37 +8,40 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     exit 2
 fi
 
+name_skills || exit 1
+if [ -n "$give_agent" ] && [ ! -S "${SSH_AUTH_SOCK:-}" ]; then
+    echo "clankos: --ssh-agent: SSH_AUTH_SOCK names no socket" >&2
+    exit 2
+fi
+# Failing GH_TOKEN, the token of the GitHub CLI.
+if [ -n "$give_token" ]; then
+    [ -n "${GH_TOKEN:-}" ] || GH_TOKEN=$(gh auth token 2> /dev/null) || GH_TOKEN=
+    [ -n "$GH_TOKEN" ] || {
+        echo "clankos: --github-token: GH_TOKEN is not set, and the GitHub CLI prints no token" >&2
+        exit 2
+    }
+    export GH_TOKEN
+fi
+
 # run_skills SCRIPT INPUT runs the skills image with INPUT as JSON.
 # install_skills [SKILL ...]: the ClankOS container reads the
 # configuration, the clankos-skills container runs the skills CLI on it,
 # and the ClankOS container runs the lint. Only the skills container is
-# given the SSH agent and GH_TOKEN. Each SKILL is one to uninstall that
+# given the SSH agent or GH_TOKEN, and only where clankos-run is told
+# to with --ssh-agent or --github-token. Each SKILL is one to uninstall that
 # install would leave. Exit: install.mjs's, and then the lint's, with
 # installed set once the skills CLI has done its part; 4 install-sources
 # refused the configuration.
 installed=
 run_skills() {
-    local script=$1 sources=$2 skills named agent token status
-    skills=${skills_image:-${CLANKOS_SKILLS_IMAGE:-}}
-    if [ -z "$skills" ]; then
-        named=${image%%@*}
-        case ${named##*/} in
-            *:*) skills=${named%:*}-skills:${named##*:} ;;
-            *) skills=$named-skills ;;
-        esac
-    fi
+    local script=$1 sources=$2 agent token status
     terminal=()
     agent=()
-    if [ -n "${SSH_AUTH_SOCK:-}" ] && [ -S "$SSH_AUTH_SOCK" ]; then
+    if [ -n "$give_agent" ]; then
         agent=(-v "$SSH_AUTH_SOCK:/tmp/ssh-agent.sock" -e SSH_AUTH_SOCK=/tmp/ssh-agent.sock)
     fi
-    # Failing GH_TOKEN, the token of the GitHub CLI, where it is signed in.
-    local GH_TOKEN=${GH_TOKEN:-}
-    if [ -z "$GH_TOKEN" ] && command -v gh > /dev/null 2>&1; then
-        GH_TOKEN=$(gh auth token 2> /dev/null) || GH_TOKEN=
-    fi
     token=()
-    [ -z "$GH_TOKEN" ] || { export GH_TOKEN; token=(-e GH_TOKEN); }
+    [ -z "$give_token" ] || token=(-e GH_TOKEN)
     status=0
     printf '%s\n' "$sources" | docker run --rm -i \
         --user "$(id -u):$(id -g)" \
@@ -54,8 +57,11 @@ run_skills() {
         ${agent[@]+"${agent[@]}"} \
         ${token[@]+"${token[@]}"} \
         ${network[@]+"${network[@]}"} \
-        "$skills" \
+        "$skills_image" \
         node "/usr/local/libexec/clankos-skills/$script" || status=$?
+    if [ "$status" -ne 0 ] && [ -z "$give_token$give_agent" ]; then
+        echo "clankos: no credentials were given; if a source is private, run it again with --github-token or --ssh-agent before the command" >&2
+    fi
     return "$status"
 }
 
