@@ -87,17 +87,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Refuse an existing release tag
+      # A run of a release that stopped between the two images is run
+      # again to finish it: an image it published is kept, not replaced,
+      # and one that another commit published is refused.
+      - name: Find what the release has published
+        id: published
         if: github.ref_type == 'tag'
         run: |
-          [[ "$CLANKOS_RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          for image in clankos clankos-skills; do
-            if docker manifest inspect "ghcr.io/clankaoperatingsystem/$image:$CLANKOS_RELEASE" > /dev/null 2> "$RUNNER_TEMP/manifest-error"; then
-              echo "Release tag already exists: $image:$CLANKOS_RELEASE" >&2
-              exit 1
-            fi
-            grep -Eq 'manifest unknown|no such manifest|not found' "$RUNNER_TEMP/manifest-error"
-          done
+          scripts/published-release ghcr.io/clankaoperatingsystem/clankos "$CLANKOS_RELEASE" "$GITHUB_SHA" > "$RUNNER_TEMP/published"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/published"
       # The image install runs the skills CLI in, under the same tags,
       # so that clankos-run finds it beside the ClankOS image. It is
       # published first, since the ClankOS image records its digest.
@@ -110,6 +108,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=tag
       - id: skills
+        if: steps.published.outputs.skills == ''
         uses: docker/build-push-action@v7
         with:
           context: clankos-skills
@@ -133,6 +132,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=tag
       - id: runtime
+        if: steps.published.outputs.runtime == ''
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -140,7 +140,7 @@ jobs:
           build-args: |
             CLANKOS_COMMIT=${{ github.sha }}
             CLANKOS_RELEASE=${{ env.CLANKOS_RELEASE }}
-            CLANKOS_SKILLS_DIGEST=${{ steps.skills.outputs.digest }}
+            CLANKOS_SKILLS_DIGEST=${{ steps.published.outputs.skills || steps.skills.outputs.digest }}
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -161,7 +161,7 @@ jobs:
       - name: Check the pair by digest
         if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
-          CLANKOS_IMAGE: ghcr.io/clankaoperatingsystem/clankos:${{ github.ref_name }}@${{ steps.runtime.outputs.digest }}
+          CLANKOS_IMAGE: ghcr.io/clankaoperatingsystem/clankos:${{ github.ref_name }}@${{ steps.published.outputs.runtime || steps.runtime.outputs.digest }}
         run: |
           bin/clankos-run --check-pair
           echo "image: $CLANKOS_IMAGE" >> "$GITHUB_STEP_SUMMARY"
