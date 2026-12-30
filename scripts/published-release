@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Print what is already published of a release, for the workflow that
+# publishes it: "skills=DIGEST" and "runtime=DIGEST", each with nothing
+# after the = where that image is not published. A run that stopped
+# between the two images can then be run again: it keeps what the first
+# run published, and publishes the rest. Nothing published is replaced.
+# Refuse an image under the release's tag that this release's commit did
+# not make, and one that is published for some platforms only.
+# Exit: 0, 1 for a release that cannot be finished, or 2 for a usage error.
+set -euo pipefail
+if [ $# -ne 3 ] || [[ ! $2 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ ! $3 =~ ^[0-9a-f]{40}$ ]]; then
+    echo 'Usage: published-release IMAGE vX.Y.Z COMMIT' >&2
+    exit 2
+fi
+image=$1 release=$2 commit=$3
+
+# published NAME ROLE [SKILLS]: the digest of NAME, or nothing if the
+# registry says it has none. SKILLS is the digest it must record.
+published() {
+    local answer error
+    error=$(mktemp)
+    if ! answer=$(docker buildx imagetools inspect --format '{{json .}}' "$1" 2> "$error"); then
+        if grep -Fq "$1: not found" "$error"; then rm -f "$error"; return 0; fi
+        cat "$error" >&2
+        rm -f "$error"
+        return 1
+    fi
+    rm -f "$error"
+    jq -er --arg role "$2" --arg skills "${3:-}" --arg release "$release" --arg commit "$commit" '
+        . as $all
+        | if all("linux/amd64", "linux/arm64";
+                 ($all.image[.].config.Labels // {}) as $labels
+                 | $labels["org.clankos.role"] == $role
+                 and $labels["org.clankos.release"] == $release
+                 and $labels["org.opencontainers.image.revision"] == $commit
+                 and ($role == "skills" or $labels["org.clankos.skills"] == $skills))
+             and (.manifest.digest | test("^sha256:[0-9a-f]{64}$"))
+          then .manifest.digest else empty end' <<< "$answer" || {
+        echo "Release tag already exists, and is not what $commit would publish: $1" >&2
+        return 1
+    }
+}
+
+skills=$(published "$image-skills:$release" skills)
+runtime=$(published "$image:$release" runtime "$skills")
+printf 'skills=%s\nruntime=%s\n' "$skills" "$runtime"
