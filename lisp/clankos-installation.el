@@ -370,7 +370,8 @@ repository's URL."
   "Set ROOT's runtime IMAGE without installing or changing Git's index.
 A local configured node beneath ROOT that names an image of its own
 takes IMAGE too; a node that names none takes the root's."
-  (unless (string-match-p "\\`[A-Za-z0-9./_-]+:v[0-9]+\\.[0-9]+\\.[0-9]+\\'" image)
+  (unless (string-match-p "\\`[A-Za-z0-9./_-]+:v[0-9]+\\.[0-9]+\\.[0-9]+\\(@sha256:[0-9a-f]\\{64\\}\\)?\\'"
+                          image)
     (error "Image needs a fixed release tag: %s" image))
   (let ((line (concat "image: " image))
         edits)
@@ -397,7 +398,7 @@ takes IMAGE too; a node that names none takes the root's."
     (setq command-line-args-left nil)
     (when (equal action "image")
       (unless (and (equal path ".") (= (length args) 1))
-        (message "Usage: installation-edit . image IMAGE:vX.Y.Z")
+        (message "Usage: installation-edit . image IMAGE:vX.Y.Z[@sha256:HEX]")
         (kill-emacs 2))
       (condition-case err
           (progn (clankos-installation-image default-directory (car args)) (kill-emacs 0))
@@ -416,7 +417,7 @@ takes IMAGE too; a node that names none takes the root's."
                 (message "       installation-edit NODE remove SOURCE [SKILL ...] [--keep]")
                 (message "       installation-edit NODE adopt SKILL ...")
                 (message "       installation-edit . method-zero [SKILL ...]")
-                (message "       installation-edit . image IMAGE:vX.Y.Z")
+                (message "       installation-edit . image IMAGE:vX.Y.Z[@sha256:HEX]")
                 (kill-emacs 2)))
       (while args
         (let ((arg (pop args)))

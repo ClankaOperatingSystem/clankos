@@ -98,30 +98,9 @@ jobs:
             fi
             grep -Eq 'manifest unknown|no such manifest|not found' "$RUNNER_TEMP/manifest-error"
           done
-      # master is published as latest; a tag is published under its own
-      # name and does not move latest.
-      - id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/clankaoperatingsystem/clankos
-          flavor: latest=false
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=tag
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          build-args: |
-            CLANKOS_COMMIT=${{ github.sha }}
-            CLANKOS_RELEASE=${{ env.CLANKOS_RELEASE }}
-          push: ${{ github.event_name == 'push' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=clankos
-          cache-to: type=gha,mode=max,scope=clankos
       # The image install runs the skills CLI in, under the same tags,
-      # so that clankos-run finds it beside the ClankOS image.
+      # so that clankos-run finds it beside the ClankOS image. It is
+      # published first, since the ClankOS image records its digest.
       - id: skills-meta
         uses: docker/metadata-action@v6
         with:
@@ -130,7 +109,8 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=tag
-      - uses: docker/build-push-action@v7
+      - id: skills
+        uses: docker/build-push-action@v7
         with:
           context: clankos-skills
           build-args: |
@@ -142,6 +122,30 @@ jobs:
           labels: ${{ steps.skills-meta.outputs.labels }}
           cache-from: type=gha,scope=clankos-skills
           cache-to: type=gha,mode=max,scope=clankos-skills
+      # master is published as latest; a tag is published under its own
+      # name and does not move latest.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/clankaoperatingsystem/clankos
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+      - id: runtime
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            CLANKOS_COMMIT=${{ github.sha }}
+            CLANKOS_RELEASE=${{ env.CLANKOS_RELEASE }}
+            CLANKOS_SKILLS_DIGEST=${{ steps.skills.outputs.digest }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=clankos
+          cache-to: type=gha,mode=max,scope=clankos
       - name: Check the published release pair
         if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
@@ -152,6 +156,15 @@ jobs:
           docker pull "$CLANKOS_SKILLS_IMAGE"
           bin/clankos-run --check-pair
           docker image inspect "$CLANKOS_IMAGE" "$CLANKOS_SKILLS_IMAGE" > release-pair.json
+      # The digest a garden pins: with no skills image named, the pair is
+      # found from what the ClankOS image records.
+      - name: Check the pair by digest
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          CLANKOS_IMAGE: ghcr.io/clankaoperatingsystem/clankos:${{ github.ref_name }}@${{ steps.runtime.outputs.digest }}
+        run: |
+          bin/clankos-run --check-pair
+          echo "image: $CLANKOS_IMAGE" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:

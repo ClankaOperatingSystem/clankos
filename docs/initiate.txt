@@ -10,7 +10,8 @@ from a ClankOS checkout:
 Run at the Git repository root with Git, Bash and Docker available. The version
 must be a published fixed release. No host software is installed. Without
 --image, an existing garden's configured fixed release is used. A new garden
-must select a release; there is no fallback to latest.
+must select a release; there is no fallback to latest. A version may be given
+with its digest, as vX.Y.Z@sha256:HEX, and is then recorded with it.
 
 2. Writes
 

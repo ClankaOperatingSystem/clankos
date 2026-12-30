@@ -52,7 +52,7 @@ as for add. Remove takes ClankOS's skills out as it takes any source's.
 
 To select a fixed runtime without installing, run:
 
-    clankos-run installation-edit . image IMAGE:vX.Y.Z
+    clankos-run installation-edit . image IMAGE:vX.Y.Z[@sha256:HEX]
 
 The root image field changes, and method zero is declared at the
 runtime's commit, as method-zero does. Upgrade checks the target pair before this

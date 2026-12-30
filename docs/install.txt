@@ -105,10 +105,16 @@ clankos-skills is built from node:22-trixie-slim with git, the SSH
 client and the skills CLI at one version, and with DISABLE_TELEMETRY
 set, so that the CLI sends nothing to skills.sh. The ClankOS image
 holds no Node. The container is given the workspace, at its own path,
-the host's SSH agent, where SSH_AUTH_SOCK names a socket, and GH_TOKEN,
-where it is set. Where it is not set, and the GitHub CLI is signed in,
-the container is given the token "gh auth token" prints. The ClankOS
-container is given neither.
+and no credentials unless clankos-run is told to give them:
+
+    clankos-run --github-token install
+    clankos-run --ssh-agent install
+
+--github-token gives it GH_TOKEN, or where that is not set the token
+"gh auth token" prints. --ssh-agent gives it the host's SSH agent, the
+socket SSH_AUTH_SOCK names. A private source needs one of them, and a
+public one neither. They go before methodology and apply-v1 in the same
+way. The ClankOS container is given neither.
 
 With a token, a source on github.com given by its SSH URL is fetched
 over HTTPS with the token, and the SSH client is not run. Docker on a
@@ -116,9 +122,10 @@ Mac cannot pass the host's agent into a container, so there a private
 repository on GitHub is installed with the token.
 
 Its image is named as the ClankOS image is, with -skills after the
-name: ghcr.io/clankaoperatingsystem/clankos-skills:latest beside
-ghcr.io/clankaoperatingsystem/clankos:latest. CLANKOS_SKILLS_IMAGE
-names another.
+name: ghcr.io/clankaoperatingsystem/clankos-skills:v1.2.3 beside
+ghcr.io/clankaoperatingsystem/clankos:v1.2.3. Where the ClankOS image
+is named with a digest, the skills image is the one whose digest the
+ClankOS image records. CLANKOS_SKILLS_IMAGE names another.
 
 
 4. What it prints

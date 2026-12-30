@@ -12,6 +12,14 @@ tag exists. If publication stops after one image, do not advertise that pair;
 prepare a new version. Master's latest images are development builds and are
 not bootstrap or upgrade targets.
 
+A tag is only as fixed as the registry keeps it. To run one image and no
+other, name it with its digest: image: NAME:vX.Y.Z@sha256:HEX. The skills
+image is published first, and the runtime records its digest in the label
+org.clankos.skills, so one digest fixes the pair. Releases up to v0.0.12
+record none, and cannot install skills when named with a digest. The summary
+of the tag's workflow gives the line to pin. An upgrade given a version alone
+records it with no digest; give the digest again to keep the pin.
+
 Before tagging, merge the implementation and run the full fixture suite using
 both images from that commit. Create a new vX.Y.Z tag through the normal release
 workflow. CI builds and tests both images, publishes both platforms, pulls both
@@ -24,7 +32,7 @@ clankos-bootstrap skill from a pinned source revision for standalone recovery;
 it carries its own launcher and can invoke apply-v1 on a newer pair without
 using the old installation's ordinary dispatcher.
 
-Upgrade runs scripts/upgrade --image vX.Y.Z from the clankos-upgrade bundle. It
+Upgrade runs scripts/upgrade --image vX.Y.Z[@sha256:HEX] from the clankos-upgrade bundle. It
 checks the pair, changes only the root image field, then applies local nodes.
 It leaves Git's index and history unchanged. Run it separately in the working
 copy of each mounted repository that needs the new release. A failed apply

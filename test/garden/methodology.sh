@@ -145,8 +145,8 @@ check "and the configuration is put back" unchanged
 check "and says so" grep -qx 'methodology: install refused, and .clanka/config.yml is as it was' ../err
 cd ..
 
-# install gives the skills container GH_TOKEN, or failing it the token
-# the GitHub CLI prints. Record the token each container is given.
+# With --github-token, install gives the skills container GH_TOKEN, or
+# failing it the token the GitHub CLI prints. Record the token each container is given.
 cd "$work" || exit 1
 mkdir -p token/.clanka token-bin
 git -C token init -q .
@@ -169,14 +169,18 @@ chmod +x token-bin/docker token-bin/gh
 tokens() {
     rm -f "$work/tokens"
     (cd token && env -u GH_TOKEN PATH="$work/token-bin:$PATH" DOCKER_TOKENS="$work/tokens" \
-        GH_SIGNED_IN= "$@" "$bin/clankos-run" install > /dev/null 2>&1)
+        GH_SIGNED_IN= "$@" "$bin/clankos-run" $flag install > /dev/null 2>&1)
     tr '\n' ' ' < "$work/tokens"
 }
-check "install gives the skills container GH_TOKEN" \
+flag=
+check "install gives no container a token unasked" \
+    [ "$(tokens GH_TOKEN=set GH_SIGNED_IN=1)" = "none none none " ]
+flag=--github-token
+check "install gives the skills container GH_TOKEN where asked" \
     [ "$(tokens GH_TOKEN=set GH_SIGNED_IN=1)" = "none set none " ]
 check "and failing it, the GitHub CLI's token" \
     [ "$(tokens GH_SIGNED_IN=1)" = "none from-gh none " ]
-check "and no token where the GitHub CLI is signed out" \
-    [ "$(tokens)" = "none none none " ]
+check "and runs nothing where there is no token to give" \
+    [ -z "$(tokens)" ]
 
 [ "$failures" -eq 0 ]

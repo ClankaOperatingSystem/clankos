@@ -84,4 +84,5 @@ check 'refusal retains target intent' grep -qx 'image: ghcr.io/clankaoperatingsy
 git diff --cached --binary > ../index-after
 check 'refusal preserves staged work' cmp -s ../index-before ../index-after
 check 'floating release is refused' status 2 "$upgrade" --image latest
+check 'a digest that is not one is refused' status 2 "$upgrade" --image v0.0.6@sha256:short
 [ "$failures" -eq 0 ]

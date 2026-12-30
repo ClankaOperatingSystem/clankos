@@ -51,6 +51,10 @@ image is pulled; an unavailable or mismatched pair refuses with retry guidance.
 Fixed vX.Y.Z tags must match their metadata. Local development pairs declare
 dev and require an explicit CLANKOS_IMAGE. See docs/releases.txt.
 
+The skills image is given no credentials unless they are asked for. Where a
+source is private, run "clankos-run --github-token apply-v1", or --ssh-agent;
+"clankos-run help install" says what each gives.
+
 Exit 0: complete; 1: preflight refused; 2: usage or not at a worktree root;
 3: incomplete after saving ownership. Installer output names completed
 operations; errors explain what must be corrected before retry.

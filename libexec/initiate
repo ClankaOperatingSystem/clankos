@@ -53,6 +53,11 @@ if [ -n "$config" ]; then
 else
     [ -n "$tag" ] || tag=$(cat /usr/local/share/clankos-release)
     case $tag in
+        *@*)
+            printf '%s\n' "${tag#*@}" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+                || refuse "not an image digest: ${tag#*@}" ;;
+    esac
+    case ${tag%%@*} in
         ''|latest|*[!A-Za-z0-9._-]*) refuse "not an image tag: $tag" ;;
     esac
     [ -n "$archive" ] || archive=$(question "The archive: uncommitted (on disk, ignored by Git), committed, or remote (kept by a keeper)" uncommitted)
